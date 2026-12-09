@@ -8,6 +8,21 @@ import urllib.request
 import urllib.parse
 import glob
 
+def load_dotenv():
+    path = os.path.join(os.path.dirname(os.path.abspath(__file__)), '.env')
+    if not os.path.exists(path):
+        return
+    with open(path, encoding='utf-8') as handle:
+        for line in handle:
+            line = line.strip()
+            if not line or line.startswith('#') or '=' not in line:
+                continue
+            key, value = line.split('=', 1)
+            os.environ.setdefault(key.strip(), value.strip().strip('"\''))
+
+
+load_dotenv()
+
 CF_ACCOUNT_ID = os.environ.get("CF_ACCOUNT_ID", "")
 CF_API_TOKEN = os.environ.get("CF_API_TOKEN", "")
 CF_MODEL = "@cf/black-forest-labs/flux-2-klein-4b"
@@ -36,6 +51,21 @@ def build_multipart(fields):
             chunks.append(f"{disposition}\r\n\r\n{value}\r\n".encode())
     chunks.append(f"--{boundary}--\r\n".encode())
     return boundary, b"".join(chunks)
+
+
+def image_mime(data_url):
+    try:
+        encoded = data_url.split(",", 1)[1] if "," in data_url else data_url
+        raw = base64.b64decode(encoded[:64], validate=False)
+        if raw[:3] == b"\xff\xd8\xff":
+            return "data:image/jpeg;base64,"
+        if raw[:4] == b"\x89PNG":
+            return "data:image/png;base64,"
+        if raw[:4] == b"RIFF" and raw[8:12] == b"WEBP":
+            return "data:image/webp;base64,"
+    except Exception:
+        pass
+    return "data:image/png;base64,"
 
 
 def respond_json(handler, payload, status=200):
@@ -141,10 +171,9 @@ class VestisHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
                 raw = raw or (result.get('image') if isinstance(result.get('image'), str) else None)
                 if not raw:
                     raise ValueError(str(result.get('errors') or result)[:300])
-                if raw.startswith('data:'):
-                    image = raw
-                else:
-                    image = 'data:image/png;base64,' + raw
+                # CF sometimes labels a JPEG as PNG; always re-detect from bytes.
+                encoded = raw.split(',', 1)[1] if raw.startswith('data:') else raw
+                image = image_mime(encoded) + encoded
                 respond_json(self, {'image': image})
             except Exception as e:
                 respond_json(self, {'error': str(e)}, 500)

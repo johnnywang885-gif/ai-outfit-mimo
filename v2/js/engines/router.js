@@ -1,5 +1,5 @@
 import { loadConfig } from "../core/config.js";
-import { proxiedUrl } from "../core/image.js";
+import { proxiedUrl, keyout } from "../core/image.js";
 import { cloudflareTryOn } from "./cloudflare.js";
 import { falTryOn } from "./fal.js";
 import { geminiSynth } from "./gemini.js";
@@ -7,7 +7,16 @@ import { localPreview } from "./local-preview.js";
 
 async function normalizeResult(result) {
   if (!result) throw new Error("沒有收到試穿結果");
-  if (result.dataUrl) return { ...result, url: result.dataUrl };
+  if (result.dataUrl) {
+    // FLUX renders a green screen when asked; chroma-key it back out so the
+    // generated person sits on the app's scene instead of a colored box.
+    let url = result.dataUrl;
+    if (result.engine === "cloudflare") {
+      try { url = (await keyout(result.dataUrl)).url; }
+      catch (err) { console.warn("[VESTIS] chroma key skipped", err); }
+    }
+    return { ...result, url };
+  }
   const source = result.url || result.imageUrl;
   if (!source) throw new Error("結果格式不正確");
   try {

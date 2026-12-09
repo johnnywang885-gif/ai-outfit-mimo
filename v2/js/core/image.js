@@ -1,7 +1,8 @@
 import { cacheGet, cacheSet, memGet, memSet } from "./cache.js";
 import { RELAY, isLocal } from "./config.js";
 
-const worker = new Worker(new URL("../workers/image.worker.js", import.meta.url), { type: "module" });
+// Query string busts the browser's worker cache when the worker is edited.
+const worker = new Worker(new URL("../workers/image.worker.js?v=3", import.meta.url), { type: "module" });
 const pending = new Map();
 let seq = 0;
 
@@ -106,6 +107,12 @@ export async function composite(payload) {
     layers: (payload.layers || []).map((l) => ({ ...l, src: proxiedUrl(assetUrl(l.src)) })),
   };
   const result = await callWorker("composite", prepared);
+  return urlFromBytes(result.buffer, result.mime);
+}
+
+/** Remove a green-screen background produced by the Cloudflare engine. */
+export async function keyout(src, tolerance = 70) {
+  const result = await callWorker("keyout", { src: proxiedUrl(src), tolerance });
   return urlFromBytes(result.buffer, result.mime);
 }
 

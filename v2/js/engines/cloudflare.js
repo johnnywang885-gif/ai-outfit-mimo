@@ -13,7 +13,7 @@ export function buildPrompt(items, context = {}) {
   const names = items.map((i) => i.name).filter(Boolean).join("、");
   const weather = context.weather ? `，天氣 ${context.weather}` : "";
   const scene = context.scene ? `，場景 ${context.scene}` : "";
-  return `Take the garments in image 1${items.length > 1 ? " and the later images" : ""} and put them on the person in image 0. Keep the face, body shape, pose, lighting and background unchanged. Garments: ${names}${weather}${scene}. Photorealistic fashion photography, natural fabric folds, no text, no watermark.`;
+  return `Take the garments in image 1${items.length > 1 ? " and the later images" : ""} and put them on the person in image 0. Keep the face, body shape, pose, lighting and background unchanged. Garments: ${names}${weather}${scene}. Photorealistic fashion photography, natural fabric folds, no text, no watermark. Place the result on a plain solid pure green chroma-key background (#00FF00), evenly lit, no shadows.`;
 }
 
 /** Cloudflare Workers AI FLUX.2 klein 4b — image edit with multi-reference.

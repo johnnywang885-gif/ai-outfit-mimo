@@ -97,6 +97,29 @@ self.onmessage = async (event) => {
       return;
     }
 
+    if (op === "keyout") {
+      const { src, tolerance = 70 } = payload;
+      const bmp = await bitmap(src);
+      const canvas = new OffscreenCanvas(bmp.width, bmp.height);
+      const ctx = canvas.getContext("2d", { willReadFrequently: true });
+      ctx.drawImage(bmp, 0, 0);
+      const frame = ctx.getImageData(0, 0, bmp.width, bmp.height);
+      const data = frame.data;
+      for (let i = 0; i < data.length; i += 4) {
+        const r = data[i], g = data[i + 1], b = data[i + 2];
+        // Chroma green dominates both other channels.
+        if (g > 110 && g > r + 45 && g > b + 45 && Math.abs(r - b) < 90) {
+          data[i + 3] = 0;
+        } else if (g > r + 20 && g > b + 20 && g - Math.max(r, b) < tolerance) {
+          data[i + 3] = Math.round(data[i + 3] * ((g - Math.max(r, b)) / tolerance));
+        }
+      }
+      ctx.putImageData(frame, 0, 0);
+      const out = await encode(canvas, "image/png", 1);
+      self.postMessage({ id, ok: true, ...out }, [out.buffer]);
+      return;
+    }
+
     if (op === "clear") {
       for (const bmp of cache.values()) bmp.close?.();
       cache.clear();
