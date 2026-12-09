@@ -34,11 +34,11 @@ export function initAccount() {
 
   $("btn-signin")?.addEventListener("click", async () => {
     try { await signIn($("auth-email").value, $("auth-password").value); showToast("登入成功", "success"); }
-    catch (err) { showToast(err.message, "error"); }
+    catch (err) { showToast(/fetch|network|Failed/i.test(err.message) ? "無法連線到雲端服務，請檢查網路" : err.message, "error"); }
   });
   $("btn-signup")?.addEventListener("click", async () => {
     try { await signUp($("auth-email").value, $("auth-password").value); showToast("註冊成功，請收信驗證", "success"); }
-    catch (err) { showToast(err.message, "error"); }
+    catch (err) { showToast(/fetch|network|Failed/i.test(err.message) ? "無法連線到雲端服務，請檢查網路" : err.message, "error"); }
   });
   $("btn-account")?.addEventListener("click", () => {
     document.querySelector('[data-tab="account"]')?.click();

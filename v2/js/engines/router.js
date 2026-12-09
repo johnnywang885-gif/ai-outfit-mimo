@@ -66,13 +66,13 @@ export async function autoEngine(ctx) {
 export async function tryOn(ctx) {
   const cfg = loadConfig();
 
-  // Instant local layout preview: free, ~0 network, shown before any cloud call.
-  try {
-    const preview = await localPreview({ report: ctx.report });
-    if (preview && !ctx.signal?.aborted) ctx.onPreview?.(preview.url);
-  } catch (err) {
-    console.warn("[VESTIS] local preview skipped", err);
-  }
+  // Local preview is free but the first run downloads an on-device model.
+  // Run it in the background so it never delays the fast cloud result.
+  localPreview({ report: ctx.report })
+    .then((preview) => {
+      if (preview && !ctx.signal?.aborted) ctx.onPreview?.(preview.url);
+    })
+    .catch((err) => console.warn("[VESTIS] local preview skipped", err));
 
   if (cfg.engine === "auto") return autoEngine(ctx);
   return runEngine(cfg.engine, ctx);

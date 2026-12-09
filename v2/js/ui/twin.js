@@ -2,6 +2,7 @@ import { assetUrl, compress, toBase64 } from "../core/image.js";
 import { removeBackground } from "../core/background.js";
 import { falFaceSwap, falRemoveBg } from "../engines/fal.js";
 import { setTwin, get, modelFiles } from "../core/store.js";
+import { loadConfig } from "../core/config.js";
 import { showToast } from "./toast.js";
 
 const $ = (id) => document.getElementById(id);
@@ -39,20 +40,27 @@ export function initTwin() {
       const src = await blobToDataUrl(file);
       let img = src;
 
-      // Prefer free on-device cutout; fall back to the paid API only if needed.
+      // Free on-device cutout first. Only fall back to a paid API when the
+      // user has actually configured a key — never hit the stale demo key.
       let cutout = await removeBackground(src);
-      if (!cutout) {
+      if (!cutout && loadConfig().falKey?.trim()) {
         const url = await falRemoveBg(src);
         cutout = url ? await dataUrlOf(assetUrl(url)) : src;
-      } else cutout = await dataUrlOf(cutout);
+      }
+      cutout = cutout ? await dataUrlOf(cutout) : src;
 
-      if (mode === "head") {
+      if (mode === "head" && loadConfig().falKey?.trim()) {
         const model = await toBase64(assetUrl(modelFiles[get("modelIndex")]), { maxDim: 768, quality: 0.8 });
         const swapped = await falFaceSwap(src, model);
         if (swapped) img = await dataUrlOf(assetUrl(swapped));
-      } else img = cutout;
+        else img = cutout;
+      } else {
+        if (mode === "head") showToast("未設定 fal.ai Key，已改用全身照模式建立分身", "warning");
+        img = cutout;
+      }
 
-      const profile = { img, type: mode, h: Number($("twin-height")?.value) || 165, w: Number($("twin-weight")?.value) || 55 };
+      const actualMode = mode === "head" && loadConfig().falKey?.trim() ? "head" : "full";
+      const profile = { img, type: actualMode, h: Number($("twin-height")?.value) || 165, w: Number($("twin-weight")?.value) || 55 };
       setTwin(profile);
       preview.src = img;
       preview.hidden = false;

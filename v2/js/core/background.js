@@ -35,7 +35,12 @@ export async function removeBackground(src) {
       canvas.height = image.height;
       canvas.getContext("2d").putImageData(new ImageData(image.data, image.width, image.height), 0, 0);
     } else return null;
-    const blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+    let blob;
+    if (typeof canvas.convertToBlob === "function") {
+      blob = await canvas.convertToBlob({ type: "image/png" });
+    } else {
+      blob = await new Promise((resolve) => canvas.toBlob(resolve, "image/png"));
+    }
     return blob ? URL.createObjectURL(blob) : null;
   } catch (err) {
     console.warn("[VESTIS] background removal skipped:", err?.message || err);

@@ -53,25 +53,31 @@ export async function geminiSynth({ report = () => {}, signal = null, context = 
   const sessionId = crypto.randomUUID?.() || `${Date.now()}-${Math.random().toString(36).slice(2)}`;
   const payload = { prompt, images: sources.map((s) => s.name), scene: context.scene || get("scene")?.cityName };
 
-  report("建立雲端合成通道…");
-  if (supabaseClient) await writePayload(sessionId, payload);
-  else if (isLocal()) await fetchJson(`${RELAY}/api/store_payload`, {
-    method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ session_id: sessionId, payload }),
-  }, 10000, signal);
-  else throw new Error("此環境無法建立 Gemini 通道（需本機 relay 或 Supabase）");
+  report("建立合成通道…");
+  let useCloud = false;
+  const localWrite = () => {
+    if (!RELAY) throw new Error("此環境無法建立 Gemini 通道（需本機 relay 或 Supabase）");
+    return fetchJson(`${RELAY}/api/store_payload`, {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ session_id: sessionId, payload }),
+    }, 10000, signal);
+  };
+  if (supabaseClient) {
+    try { await writePayload(sessionId, payload); useCloud = true; }
+    catch { report("雲端通道無法連線，改用本機 relay…"); await localWrite(); }
+  } else await localWrite();
 
   const resultPromise = new Promise((resolve, reject) => {
     const onDone = (result) => resolve(result);
     let unsubscribe = () => {};
-    if (supabaseClient) unsubscribe = subscribeSession(sessionId, onDone);
+    if (useCloud) unsubscribe = subscribeSession(sessionId, onDone);
     else pollLocal(sessionId, onDone, signal).catch(reject);
 
     signal?.addEventListener("abort", () => { unsubscribe(); reject(new Error("已取消")); }, { once: true });
 
     setTimeout(() => {
       const params = new URLSearchParams({ vestis: "1" });
-      if (supabaseClient) {
+      if (useCloud) {
         params.set("sb_url", SUPABASE_URL);
         params.set("sb_key", SUPABASE_KEY);
         params.set("session_id", sessionId);

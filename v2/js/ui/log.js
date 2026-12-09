@@ -29,9 +29,9 @@ function render() {
   }
 }
 
-export function initLog(showResult) {
+export function initLog({ getResult, showResult }) {
   $("btn-save-log")?.addEventListener("click", () => {
-    const img = showResult();
+    const img = getResult();
     if (!img) return;
     addLog({
       img,

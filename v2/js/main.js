@@ -1,12 +1,15 @@
 import { initSupabase } from "./core/supabase.js";
 import { emit, on } from "./core/bus.js";
-import { get, set, setGuestCredits, selectedItems, loadLocalModels } from "./core/store.js";
+import {
+  get, set, setGuestCredits, selectedItems, loadLocalModels,
+  visibleWardrobe, webItems, wearItem,
+} from "./core/store.js";
 import { tryOn } from "./engines/router.js";
 import { geminiSynth } from "./engines/gemini.js";
 import { beginHUD, report, finishHUD } from "./ui/hud.js";
 import { showToast } from "./ui/toast.js";
 import { initWardrobe } from "./ui/wardrobe.js";
-import { initStage, showResult, currentResult as stageResult } from "./ui/stage.js";
+import { initStage, showResult, currentResult } from "./ui/stage.js";
 import { initTwin } from "./ui/twin.js";
 import { initAccount } from "./ui/account.js";
 import { initLog } from "./ui/log.js";
@@ -82,11 +85,25 @@ async function runTryOn(forceEngine = null) {
   }
 }
 
+function initRandomize() {
+  on("randomize", () => {
+    const cats = ["top", "bottom", "outerwear", "shoes", "accessory"];
+    for (const cat of cats) {
+      // Avoid wearing a top and an outer layer at the same time.
+      if (cat === "outerwear" && Math.random() < 0.6) continue;
+      const pool = [...visibleWardrobe().filter((i) => i.cat === cat), ...webItems(cat)];
+      if (!pool.length) continue;
+      const pick = pool[Math.floor(Math.random() * pool.length)];
+      wearItem(pick.id);
+    }
+  });
+}
+
 function initActions() {
   $("btn-tryon")?.addEventListener("click", () => runTryOn());
   $("btn-tryon-free")?.addEventListener("click", () => runTryOn("gemini"));
   $("btn-download")?.addEventListener("click", () => {
-    const url = stageResult();
+    const url = currentResult();
     if (!url) return;
     const a = document.createElement("a");
     a.href = url;
@@ -98,7 +115,10 @@ function initActions() {
     try {
       if (navigator.share) await navigator.share({ title: "VESTIS AI 穿搭", text, url: location.href });
       else { await navigator.clipboard.writeText(`${text} ${location.href}`); showToast("連結已複製", "success"); }
-    } catch { /* user cancelled */ }
+    } catch (err) {
+      if (err?.name === "AbortError") return; // user cancelled the share sheet
+      showToast("分享失敗，請檢查瀏覽器權限", "warning");
+    }
   });
 }
 
@@ -127,8 +147,9 @@ async function boot() {
   initStage();
   initTwin();
   initAccount();
-  initLog((url) => showResult(url));
+  initLog({ getResult: currentResult, showResult });
   initStyle();
+  initRandomize();
   initActions();
   initTour();
   emit("boot");
