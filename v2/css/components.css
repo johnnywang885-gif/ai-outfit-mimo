@@ -1,0 +1,49 @@
+.item-card {
+  position: relative; border: 1px solid var(--line); border-radius: 10px; overflow: hidden;
+  background: var(--panel-2); aspect-ratio: 3/4; cursor: pointer; transition: .15s;
+}
+.item-card:hover { border-color: var(--muted); transform: translateY(-1px); }
+.item-card.worn { border-color: var(--ok); box-shadow: inset 0 0 0 2px var(--ok); }
+.item-card img { width: 100%; height: 100%; object-fit: cover; background: #0e0e14; }
+.item-card .card-name {
+  position: absolute; left: 0; right: 0; bottom: 0; padding: 14px 5px 4px; font-size: 10px;
+  background: linear-gradient(transparent, rgba(0,0,0,.9)); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.item-card .card-top { position: absolute; top: 4px; left: 4px; right: 4px; display: flex; justify-content: space-between; }
+.icon-chip {
+  border: 0; border-radius: 7px; width: 24px; height: 24px; font-size: 12px;
+  background: rgba(10,10,14,.72); color: var(--text); display: grid; place-items: center;
+}
+.icon-chip.fav { color: var(--accent); }
+.item-card.dragging { opacity: .45; }
+.card-fallback {
+  width: 100%; height: 100%; display: grid; place-items: center; font-size: 11px;
+  color: var(--muted); background: repeating-linear-gradient(45deg, #14141c, #14141c 8px, #1a1a24 8px, #1a1a24 16px);
+}
+
+.twin-preview { width: 100%; max-height: 240px; object-fit: contain; border-radius: 10px; margin-top: 12px; }
+
+.compare-wrap { position: absolute; inset: 0; }
+.compare-wrap > img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; object-position: bottom; }
+.compare-before {
+  position: absolute; inset: 0; width: 50%; overflow: hidden;
+  clip-path: inset(0 0 0 0); pointer-events: none;
+}
+.compare-before img {
+  position: absolute; top: 0; left: 50%; height: 100%; width: auto; max-width: none;
+  transform: translateX(-50%); object-fit: contain; object-position: bottom;
+}
+#compare-range {
+  position: absolute; left: 0; right: 0; bottom: 0; width: 100%; height: 100%;
+  opacity: 0; cursor: ew-resize; margin: 0;
+}
+
+.empty-state { padding: 28px 12px; text-align: center; color: var(--muted); font-size: 12px; }
+.settings-note { font-size: 11px; color: var(--muted); }
+.engine-tag { color: var(--accent-2); }
+
+.tour-card {
+  position: fixed; z-index: 120; max-width: 300px; background: var(--panel-2);
+  border: 1px solid var(--accent); border-radius: 12px; padding: 14px; box-shadow: var(--shadow);
+}
+.tour-card h3 { color: var(--accent); }

@@ -2,9 +2,47 @@ import http.server
 import json
 import os
 import sys
+import base64
+import uuid
 import urllib.request
 import urllib.parse
 import glob
+
+CF_ACCOUNT_ID = os.environ.get("CF_ACCOUNT_ID", "")
+CF_API_TOKEN = os.environ.get("CF_API_TOKEN", "")
+CF_MODEL = "@cf/black-forest-labs/flux-2-klein-4b"
+
+
+def data_url_to_bytes(value):
+    """data:image/jpeg;base64,xxx -> (bytes, mime)"""
+    if not isinstance(value, str) or not value.startswith("data:"):
+        raise ValueError("需要提供 data URL 圖片")
+    header, payload = value.split(",", 1)
+    mime = header.split(";")[0].replace("data:", "") or "image/png"
+    return base64.b64decode(payload), mime
+
+
+def build_multipart(fields):
+    boundary = "----vestis" + uuid.uuid4().hex
+    chunks = []
+    for name, value in fields:
+        disposition = f'--{boundary}\r\nContent-Disposition: form-data; name="{name}"'
+        if isinstance(value, tuple):  # (filename, bytes, mime)
+            filename, content, mime = value
+            chunks.append(f'{disposition}; filename="{filename}"\r\nContent-Type: {mime}\r\n\r\n'.encode())
+            chunks.append(content)
+            chunks.append(b"\r\n")
+        else:
+            chunks.append(f"{disposition}\r\n\r\n{value}\r\n".encode())
+    chunks.append(f"--{boundary}--\r\n".encode())
+    return boundary, b"".join(chunks)
+
+
+def respond_json(handler, payload, status=200):
+    handler.send_response(status)
+    handler.send_header("Content-type", "application/json")
+    handler.end_headers()
+    handler.wfile.write(json.dumps(payload, ensure_ascii=False).encode("utf-8"))
 
 PORT = 8000
 payload_data = None
@@ -74,6 +112,42 @@ class VestisHTTPRequestHandler(http.server.SimpleHTTPRequestHandler):
                 self.send_header('Content-type', 'application/json')
                 self.end_headers()
                 self.wfile.write(json.dumps({"error": str(e)}).encode('utf-8'))
+        elif self.path == '/api/cf-ai':
+            try:
+                if not CF_ACCOUNT_ID or not CF_API_TOKEN:
+                    raise ValueError("伺服器尚未設定 CF_ACCOUNT_ID / CF_API_TOKEN")
+                body = json.loads(self.rfile.read(int(self.headers['Content-Length'])).decode('utf-8'))
+                images = [data_url_to_bytes(body.get('model', ''))]
+                for i, garment in enumerate(body.get('garments', [])[:3]):
+                    data = garment.get('data') if isinstance(garment, dict) else garment
+                    images.append(data_url_to_bytes(data))
+                fields = [('prompt', body.get('prompt', 'virtual try-on'))]
+                for i, (content, mime) in enumerate(images):
+                    fields.append((f'input_image_{i}', (f'image_{i}.png', content, mime)))
+                boundary, payload = build_multipart(fields)
+                url = f"https://api.cloudflare.com/client/v4/accounts/{CF_ACCOUNT_ID}/ai/run/{CF_MODEL}"
+                req = urllib.request.Request(
+                    url,
+                    data=payload,
+                    headers={
+                        'Authorization': f'Bearer {CF_API_TOKEN}',
+                        'Content-Type': f'multipart/form-data; boundary={boundary}',
+                    },
+                    method='POST',
+                )
+                with urllib.request.urlopen(req, timeout=90) as response:
+                    result = json.loads(response.read().decode('utf-8'))
+                raw = (result.get('result') or {}).get('image') if isinstance(result.get('result'), dict) else None
+                raw = raw or (result.get('image') if isinstance(result.get('image'), str) else None)
+                if not raw:
+                    raise ValueError(str(result.get('errors') or result)[:300])
+                if raw.startswith('data:'):
+                    image = raw
+                else:
+                    image = 'data:image/png;base64,' + raw
+                respond_json(self, {'image': image})
+            except Exception as e:
+                respond_json(self, {'error': str(e)}, 500)
         else:
             super().do_POST()
 
@@ -166,7 +240,8 @@ if __name__ == '__main__':
     os.chdir(script_dir)
     
     server_address = ('', PORT)
-    httpd = http.server.HTTPServer(server_address, VestisHTTPRequestHandler)
+    # Threading prevents a slow /api/proxy_image fetch from blocking result polling.
+    httpd = http.server.ThreadingHTTPServer(server_address, VestisHTTPRequestHandler)
     print(f"[VESTIS Server] Running on http://localhost:{PORT}...")
     try:
         httpd.serve_forever()

@@ -12,6 +12,10 @@
     {
       "src": "穿搭照片/**",
       "use": "@vercel/static"
+    },
+    {
+      "src": "v2/**",
+      "use": "@vercel/static"
     }
   ],
   "routes": [

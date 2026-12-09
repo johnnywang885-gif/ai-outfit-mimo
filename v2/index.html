@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#0d0d12">
+  <meta name="description" content="VESTIS AI 穿搭試衣間：用手機就能搭配衣櫃、建立數位分身，並以 AI 快速試穿。">
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23e9b872'/%3E%3Ctext x='16' y='23' text-anchor='middle' font-size='20' font-weight='bold' fill='%23121218'%3EV%3C/text%3E%3C/svg%3E">
+  <title>VESTIS AI · 穿搭試衣間</title>
+  <link rel="stylesheet" href="./css/base.css">
+  <link rel="stylesheet" href="./css/layout.css">
+  <link rel="stylesheet" href="./css/components.css">
+  <link rel="stylesheet" href="./css/responsive.css">
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2" defer></script>
+  <script type="module" src="./js/main.js"></script>
+</head>
+<body>
+  <div id="app">
+    <header class="topbar">
+      <button class="icon-btn mobile-only" id="btn-mobile-menu" aria-label="選單">☰</button>
+      <div class="brand">
+        <span class="brand-mark">V</span>
+        <div>
+          <strong>VESTIS AI</strong>
+          <small>你的隨身穿搭設計師</small>
+        </div>
+      </div>
+      <div class="topbar-spacer"></div>
+      <span class="pill" id="engine-pill" title="目前試穿引擎">引擎：載入中</span>
+      <span class="pill" id="credit-pill" title="剩餘額度">免費額度 3</span>
+      <button class="icon-btn" id="btn-settings" aria-label="設定">⚙</button>
+      <button class="btn btn-ghost" id="btn-account">登入 / 註冊</button>
+    </header>
+
+    <main class="workspace">
+      <aside class="col-left" id="sidebar">
+        <nav class="side-tabs" id="side-tabs" aria-label="功能分頁">
+          <button class="side-tab active" data-tab="wardrobe">衣櫃</button>
+          <button class="side-tab" data-tab="twin">分身</button>
+          <button class="side-tab" data-tab="favorites">珍藏</button>
+          <button class="side-tab" data-tab="account">會員</button>
+        </nav>
+
+        <section class="side-panel active" data-panel="wardrobe">
+          <div class="panel-head">
+            <h2>我的衣櫃</h2>
+            <span class="hint" id="wardrobe-count">0 件</span>
+          </div>
+          <div class="category-tabs" id="category-tabs">
+            <button class="cat-tab active" data-cat="top">上衣</button>
+            <button class="cat-tab" data-cat="bottom">下身</button>
+            <button class="cat-tab" data-cat="outerwear">外套</button>
+            <button class="cat-tab" data-cat="shoes">鞋子</button>
+            <button class="cat-tab" data-cat="accessory">配件</button>
+          </div>
+          <div class="toolbar">
+            <input type="search" id="item-search" aria-label="搜尋單品" placeholder="搜尋單品、品牌…" autocomplete="off">
+            <button class="btn btn-mini" id="btn-rotate-web" title="換一批推薦">換一批 ↻</button>
+          </div>
+          <div class="item-grid" id="item-grid" aria-live="polite"></div>
+          <div class="upload-zone" id="upload-zone">
+            <input type="file" id="file-input" accept="image/*" multiple hidden>
+            <button class="btn btn-block" id="btn-upload">＋ 上傳照片到衣櫃</button>
+            <small>也可直接拖曳照片到此處</small>
+          </div>
+          <div class="trash-zone" id="trash-zone">🗑 拖到這裡移除單品</div>
+        </section>
+
+        <section class="side-panel" data-panel="twin">
+          <div class="panel-head"><h2>數位分身</h2></div>
+          <p class="muted">用一張照片建立「穿衣服的你」。建立後所有試穿都會以你的臉與身形為主。</p>
+          <label class="field-label">分身照片</label>
+          <input type="file" id="twin-file" accept="image/*">
+          <div class="mode-row">
+            <label><input type="radio" name="twin-mode" value="head" checked> 大頭照（換臉）</label>
+            <label><input type="radio" name="twin-mode" value="full"> 全身照（直接替換）</label>
+          </div>
+          <div class="two-col">
+            <label class="field-label">身高 (cm)<input type="number" id="twin-height" value="165" min="120" max="210"></label>
+            <label class="field-label">體重 (kg)<input type="number" id="twin-weight" value="55" min="30" max="150"></label>
+          </div>
+          <button class="btn btn-primary btn-block" id="btn-create-twin">建立分身</button>
+          <button class="btn btn-ghost btn-block" id="btn-clear-twin">清除分身</button>
+          <img id="twin-preview" class="twin-preview" alt="分身預覽" hidden>
+        </section>
+
+        <section class="side-panel" data-panel="favorites">
+          <div class="panel-head"><h2>珍藏</h2></div>
+          <div class="item-grid" id="favorites-grid"></div>
+        </section>
+
+        <section class="side-panel" data-panel="account">
+          <div class="panel-head"><h2>會員</h2></div>
+          <div id="account-box">
+            <p class="muted">登入後衣櫃、珍藏與穿搭紀錄會同步到雲端。</p>
+            <input type="email" id="auth-email" aria-label="Email" placeholder="Email">
+            <input type="password" id="auth-password" aria-label="密碼" placeholder="密碼">
+            <div class="btn-row">
+              <button class="btn btn-primary" id="btn-signin">登入</button>
+              <button class="btn btn-ghost" id="btn-signup">註冊</button>
+            </div>
+          </div>
+          <div id="account-info" hidden></div>
+          <div class="divider"></div>
+          <div class="panel-head"><h3>引擎設定</h3></div>
+          <label class="field-label">Cloudflare AI Proxy URL
+            <input type="url" id="cfg-cf-url" placeholder="https://你的-worker.workers.dev">
+          </label>
+          <label class="field-label">fal.ai API Key（選填，自備較划算）
+            <input type="password" id="cfg-fal-key" placeholder="your-key:id">
+          </label>
+          <label class="field-label">偏好引擎
+            <select id="cfg-engine">
+              <option value="auto">自動（本機預覽 → Cloudflare → fal）</option>
+              <option value="cloudflare">Cloudflare 快速試穿</option>
+              <option value="fal">fal.ai 高品質</option>
+              <option value="gemini">Gemini 免費合成</option>
+            </select>
+          </label>
+          <button class="btn btn-block" id="btn-save-config">儲存設定</button>
+          <small class="muted">金鑰只存在這台裝置的 localStorage，不會上傳到本站。</small>
+        </section>
+      </aside>
+
+      <section class="col-main">
+        <div class="stage" id="stage">
+          <div class="scene-bg" id="scene-bg"></div>
+          <div class="stage-shade"></div>
+          <img class="base-model" id="base-model" alt="模特兒" decoding="async">
+          <div class="wear-overlay" id="wear-overlay"></div>
+          <img class="result-img" id="result-img" alt="試穿結果" hidden>
+          <div class="compare-wrap" id="compare-wrap" hidden>
+            <img id="compare-after" alt="試穿後">
+            <div class="compare-before" id="compare-before"><img id="compare-before-img" alt="試穿前"></div>
+            <input type="range" id="compare-range" min="0" max="100" value="50" aria-label="比較滑桿">
+          </div>
+          <div class="stage-top">
+            <span class="badge" id="weather-badge">📍 正在定位…</span>
+            <span class="badge" id="scene-badge">場景</span>
+          </div>
+          <div class="stage-bottom">
+            <button class="stage-btn" id="btn-model-prev" title="上一位模特兒">‹</button>
+            <button class="stage-btn" id="btn-model-random" title="隨機模特兒">🎲</button>
+            <button class="stage-btn" id="btn-model-next" title="下一位模特兒">›</button>
+            <button class="stage-btn" id="btn-scene-random" title="切換場景">🏞</button>
+            <button class="stage-btn" id="btn-randomize" title="隨機搭配">✨ 隨機穿搭</button>
+          </div>
+        </div>
+
+        <div class="info-row">
+          <div class="style-card">
+            <div class="panel-head"><h2>AI 造型建議</h2><span class="hint" id="style-hint"></span></div>
+            <ul id="style-list" class="style-list" role="list"></ul>
+          </div>
+          <div class="action-card">
+            <button class="btn btn-primary btn-lg" id="btn-tryon">⚡ 快速試穿</button>
+            <button class="btn btn-ghost btn-lg" id="btn-tryon-free">🌿 Gemini 免費合成</button>
+            <div class="btn-row">
+              <button class="btn btn-mini" id="btn-download" disabled>⬇ 下載</button>
+              <button class="btn btn-mini" id="btn-save-log" disabled>💾 收藏紀錄</button>
+              <button class="btn btn-mini" id="btn-share" disabled>↗ 分享</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="hud" id="hud" hidden>
+          <div class="hud-head">
+            <strong id="hud-title">正在準備…</strong>
+            <span id="hud-timer">0.0s</span>
+            <button class="icon-btn" id="btn-cancel-job" title="取消">✕</button>
+          </div>
+          <div class="progress"><div class="progress-fill" id="hud-progress"></div></div>
+          <ul class="hud-log" id="hud-log"></ul>
+        </div>
+
+        <section class="log-section">
+          <div class="panel-head"><h2>最近穿搭</h2><button class="btn btn-mini" id="btn-clear-log">清空</button></div>
+          <div class="log-grid" id="log-grid"></div>
+        </section>
+      </section>
+    </main>
+
+    <nav class="mobile-nav" id="mobile-nav">
+      <button class="active" data-nav="wardrobe">衣櫃</button>
+      <button data-nav="twin">分身</button>
+      <button data-nav="stage">試衣間</button>
+      <button data-nav="favorites">珍藏</button>
+      <button data-nav="account">會員</button>
+    </nav>
+  </div>
+
+  <div id="toast-root" aria-live="polite"></div>
+  <div id="modal-root"></div>
+</body>
+</html>

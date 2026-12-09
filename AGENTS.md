@@ -78,3 +78,17 @@ Stateful VESTIS AI Try-on System:
 - **Supabase**: Storage bucket named `wardrobe` (case-sensitive, public) must exist. CDN URL must be `@supabase/supabase-js@2` (not `@supabase/supabaseClient-js@2`). Global variable must be `supabaseClient` (not `supabase`) to avoid redeclaration conflict with `window.supabase`.
 - **`modelFiles` array**: Hardcoded default female model list contains exactly 51 files. Ensure all items in the array exist in `穿搭照片/女模特兒/` to prevent broken switcher images.
 - **`startVTON()` fallback base model**: When `hasTwin` is false, always use the clean `modelFiles[currentModelIndex]` as the base image for VTON instead of `document.getElementById('base-model').src` (which contains previously fused clothes).
+
+## V2 modular rewrite (`v2/`)
+
+- `v2/` is a full modular rewrite that coexists with the legacy single-file app. Open `http://localhost:8000/v2/index.html`; Vercel serves it at `/v2/index.html` (`vercel.json` includes `v2/**`).
+- **Do not hand-edit `v2/js/data/*.js`** — they are generated from the legacy `index.html` by `py v2/tools/extract_data.py` (51 models, 26 default items, 270 web items, 8 scenes, 22 cities).
+- No build step, no `package.json` / `node_modules` in `v2/`. ES modules + a module Web Worker are loaded directly by the browser.
+- **Engine ladder** (`v2/js/engines/router.js`): local WebGPU preview → Cloudflare Workers AI FLUX.2 klein 4b → fal.ai → Gemini userscript. Auto mode skips fal unless a key is configured, so it never surprises the user with charges.
+- **Cloudflare credentials**: local relay reads `CF_ACCOUNT_ID` / `CF_API_TOKEN` env vars and exposes `/api/cf-ai`; public deployment uses the Worker in `v2/workers/cf-ai-proxy/` (AI binding, paste URL into app settings). Never put the API token in the browser.
+- FLUX.2 klein multi-reference requires field names `input_image_0..3` and **every input image < 512×512** — `cloudflare.js` compresses to maxDim 480.
+- Image pipeline: `core/image.js` + `js/workers/image.worker.js` use `createImageBitmap`/`OffscreenCanvas` and `blob:` URLs; base64 is produced only at the API boundary. IndexedDB caches compressed blobs.
+- Supabase Realtime (`subscribeSession`) replaces the legacy 2s poll for Gemini results; `/api/get_result` polling remains only as local fallback with a 5-minute timeout.
+- `vestis_server.py` uses `ThreadingHTTPServer` — a slow `/api/proxy_image` fetch no longer blocks result polling.
+- HUD cancellation is a real `AbortController`; `report(message, step)` maps to 8/30/70/92/100% progress.
+- `sideSwappedJpgUrl` from AGENTS.md never existed in code; v2 implements the side-by-side concept as the result compare slider (`#compare-wrap`) instead.

@@ -1,0 +1,7 @@
+name = "vestis-ai-proxy"
+main = "src/index.js"
+compatibility_date = "2026-12-09"
+
+# Free tier: 10,000 Neurons/day. No API token is stored in the browser.
+[ai]
+binding = "AI"
