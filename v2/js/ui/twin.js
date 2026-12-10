@@ -4,6 +4,8 @@ import { falFaceSwap, falRemoveBg } from "../engines/fal.js";
 import { setTwin, get, modelFiles } from "../core/store.js";
 import { loadConfig } from "../core/config.js";
 import { showToast } from "./toast.js";
+import { swapFace } from "../engines/face-swap.js";
+import { beginHUD, report, finishHUD } from "./hud.js";
 
 const $ = (id) => document.getElementById(id);
 
@@ -26,13 +28,18 @@ let cameraStream = null;
 let capturedPhoto = null;
 
 async function openCamera() {
-  if (!navigator.mediaDevices?.getUserMedia) return showToast("此瀏覽器不支援相機", "error");
+  if (!navigator.mediaDevices?.getUserMedia) return showToast("此瀏覽器不支援相機，請改用選擇檔案", "error");
+  if (!window.isSecureContext) return showToast("相機需要 HTTPS 或 localhost，請改用選擇檔案", "error");
   try {
-    cameraStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: false });
+    try {
+      cameraStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: false });
+    } catch {
+      cameraStream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false });
+    }
     $("camera-video").srcObject = cameraStream;
     $("camera-modal").hidden = false;
-  } catch {
-    showToast("無法存取相機，請確認權限", "error");
+  } catch (err) {
+    showToast(`無法存取相機（${err?.name || "權限"}），請改用選擇檔案`, "error");
   }
 }
 
@@ -62,40 +69,67 @@ export function initTwin() {
     preview.hidden = false;
   }
 
+  const applyFace = async (selfie) => {
+    const signal = beginHUD("正在執行人臉置換…");
+    report("準備自拍與模特兒素材…", 1);
+    try {
+      const out = await swapFace({
+        selfie,
+        model: modelFiles[get("modelIndex")],
+        report,
+        signal,
+      });
+      const data = await dataUrlOf(out.url);
+      setTwin({
+        ...(get("twin") || {}),
+        img: data,
+        original: selfie,
+        type: "head",
+        faceSwapped: true,
+        engine: out.engine,
+      });
+      preview.src = data;
+      preview.hidden = false;
+      finishHUD("人臉置換完成");
+      showToast(`人臉已套用至模特兒（${out.engine}）`, "success");
+      return true;
+    } catch (err) {
+      finishHUD("換臉失敗");
+      if (!signal.aborted) showToast(`換臉失敗：${err.message}`, "error");
+      return false;
+    }
+  };
+
   $("btn-create-twin")?.addEventListener("click", async () => {
     const file = $("twin-file")?.files?.[0];
     const source = capturedPhoto || (file ? await blobToDataUrl(file) : null);
     if (!source) return showToast("請先選擇照片或用相機自拍", "warning");
     const mode = document.querySelector('input[name="twin-mode"]:checked')?.value || "head";
     const btn = $("btn-create-twin");
+    const h = Number($("twin-height")?.value) || 165;
+    const w = Number($("twin-weight")?.value) || 55;
     btn.disabled = true;
     btn.textContent = "建立中…";
     try {
-      const src = source;
-      let img = src;
-
-      // Free on-device cutout first. Only fall back to a paid API when the
-      // user has actually configured a key — never hit the stale demo key.
-      let cutout = await removeBackground(src);
+      if (mode === "head") {
+        // Original flow: save the selfie as the profile first, then render it
+        // onto the currently selected model.
+        setTwin({ img: source, type: "head", h, w });
+        preview.src = source;
+        preview.hidden = false;
+        capturedPhoto = null;
+        showToast("分身已建立，正在進行人臉置換…", "success");
+        await applyFace(source);
+        return;
+      }
+      // Full-body mode: just cut out the photo (original Step 2/3).
+      let cutout = await removeBackground(source);
       if (!cutout && loadConfig().falKey?.trim()) {
-        const url = await falRemoveBg(src);
-        cutout = url ? await dataUrlOf(assetUrl(url)) : src;
+        const url = await falRemoveBg(source);
+        cutout = url ? await dataUrlOf(assetUrl(url)) : source;
       }
-      cutout = cutout ? await dataUrlOf(cutout) : src;
-
-      if (mode === "head" && loadConfig().falKey?.trim()) {
-        const model = await toBase64(assetUrl(modelFiles[get("modelIndex")]), { maxDim: 768, quality: 0.8 });
-        const swapped = await falFaceSwap(src, model);
-        if (swapped) img = await dataUrlOf(assetUrl(swapped));
-        else img = cutout;
-      } else {
-        if (mode === "head") showToast("未設定 fal.ai Key，已改用全身照模式建立分身", "warning");
-        img = cutout;
-      }
-
-      const actualMode = mode === "head" && loadConfig().falKey?.trim() ? "head" : "full";
-      const profile = { img, type: actualMode, h: Number($("twin-height")?.value) || 165, w: Number($("twin-weight")?.value) || 55 };
-      setTwin(profile);
+      const img = cutout ? await dataUrlOf(cutout) : source;
+      setTwin({ img, type: "full", h, w });
       preview.src = img;
       preview.hidden = false;
       capturedPhoto = null;
@@ -106,6 +140,12 @@ export function initTwin() {
       btn.disabled = false;
       btn.textContent = "建立分身";
     }
+  });
+
+  $("btn-apply-face")?.addEventListener("click", async () => {
+    const twin = get("twin");
+    if (!twin?.img) return showToast("請先建立分身", "warning");
+    await applyFace(twin.original || twin.img);
   });
 
   $("btn-clear-twin")?.addEventListener("click", () => {

@@ -78,9 +78,10 @@ export async function falTryOn({ report = () => {}, signal = null } = {}) {
 }
 
 export async function falFaceSwap(headDataUrl, modelDataUrl, signal = null) {
+  // Field names match the original implementation (base = target model image).
   const result = await call("face-swap", {
-    image_url: headDataUrl,
-    target_image_url: modelDataUrl,
+    base_image_url: modelDataUrl,
+    swap_image_url: headDataUrl,
   }, signal, 120000);
   return pick(result);
 }
