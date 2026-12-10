@@ -17,6 +17,7 @@ export function showResult(url, { engine = "" } = {}) {
   img.hidden = false;
   $("base-model").style.opacity = "0";
   $("wear-overlay").hidden = true;
+  $("outfit-tray").hidden = true;
 
   const after = $("compare-after");
   const before = $("compare-before-img");
@@ -44,6 +45,7 @@ export function clearResult() {
   $("result-img").hidden = true;
   $("base-model").style.opacity = "1";
   $("wear-overlay").hidden = false;
+  $("outfit-tray").hidden = false;
   $("compare-wrap").hidden = true;
   for (const id of ["btn-download", "btn-save-log", "btn-share"]) {
     const btn = $(id);
@@ -60,6 +62,7 @@ function renderModel() {
   base.style.opacity = "1";
   $("wear-overlay").hidden = false;
   clearResult();
+  renderOverlay();
   const idx = get("modelIndex");
   preloadImages([modelFiles[(idx + 1) % modelFiles.length], modelFiles[(idx - 1 + modelFiles.length) % modelFiles.length]], 2);
 }
@@ -71,22 +74,39 @@ function renderScene() {
   preloadImages(sceneFiles.map((s) => s.bg), 2);
 }
 
+const CAT_ICON = { top: "👕", outerwear: "🧥", bottom: "👖", shoes: "👟", accessory: "👒" };
+
 function renderOverlay() {
-  const overlay = $("wear-overlay");
-  overlay.innerHTML = "";
-  const positions = {
-    top: [65, 22], outerwear: [60, 14], bottom: [65, 62], shoes: [68, 86], accessory: [70, 8],
-  };
+  const tray = $("outfit-tray");
+  $("wear-overlay").innerHTML = "";
+  tray.innerHTML = "";
+
   for (const item of selectedItems()) {
-    const chip = document.createElement("div");
-    chip.className = "wear-chip";
-    const [left, top] = positions[item.cat] || [65, 30];
-    chip.style.left = `${left}%`;
-    chip.style.top = `${top}%`;
-    chip.textContent = item.name.slice(0, 14);
-    chip.title = "點一下移除";
-    chip.onclick = () => clearItem(item.cat);
-    overlay.appendChild(chip);
+    // Product thumbnail tray on the right — the actual "what I picked" view.
+    const card = document.createElement("div");
+    card.className = "outfit-item";
+    const img = document.createElement("img");
+    img.src = assetUrl(item.img);
+    img.loading = "lazy";
+    img.decoding = "async";
+    img.alt = item.name;
+    img.onerror = () => {
+      const fallback = document.createElement("div");
+      fallback.className = "outfit-fallback";
+      fallback.textContent = CAT_ICON[item.cat] || "👗";
+      img.replaceWith(fallback);
+    };
+    const name = document.createElement("span");
+    name.className = "outfit-name";
+    name.textContent = item.name;
+    name.title = item.name;
+    const clear = document.createElement("button");
+    clear.className = "outfit-clear";
+    clear.textContent = "✕";
+    clear.title = `移除 ${item.name}`;
+    clear.onclick = (e) => { e.stopPropagation(); clearItem(item.cat); };
+    card.append(img, name, clear);
+    tray.appendChild(card);
   }
 }
 

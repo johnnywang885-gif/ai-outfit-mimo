@@ -19,6 +19,12 @@
   .col-main { gap: 10px; }
   .stage { height: 62vh; min-height: 400px; }
   .stage-bottom { max-width: calc(100vw - 24px); overflow-x: auto; }
+  .outfit-tray {
+    left: 8px; right: 8px; top: auto; bottom: 62px; width: auto;
+    display: flex; max-height: none; overflow-x: auto; overflow-y: hidden;
+  }
+  .outfit-item { flex: 0 0 78px; }
+  .outfit-item img { height: 58px; }
   .item-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .mobile-nav {
     position: fixed; z-index: 70; left: 0; right: 0; bottom: 0; height: 60px;
