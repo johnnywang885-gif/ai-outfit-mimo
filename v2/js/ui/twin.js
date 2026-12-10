@@ -22,6 +22,39 @@ async function dataUrlOf(source) {
   return blobToDataUrl(await res.blob());
 }
 
+let cameraStream = null;
+let capturedPhoto = null;
+
+async function openCamera() {
+  if (!navigator.mediaDevices?.getUserMedia) return showToast("此瀏覽器不支援相機", "error");
+  try {
+    cameraStream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "user" }, audio: false });
+    $("camera-video").srcObject = cameraStream;
+    $("camera-modal").hidden = false;
+  } catch {
+    showToast("無法存取相機，請確認權限", "error");
+  }
+}
+
+function closeCamera() {
+  $("camera-modal").hidden = true;
+  cameraStream?.getTracks().forEach((track) => track.stop());
+  cameraStream = null;
+  if ($("camera-video")) $("camera-video").srcObject = null;
+}
+
+function captureCamera() {
+  const video = $("camera-video");
+  if (!video?.videoWidth) return showToast("相機尚未準備好", "warning");
+  const canvas = document.createElement("canvas");
+  canvas.width = video.videoWidth;
+  canvas.height = video.videoHeight;
+  canvas.getContext("2d").drawImage(video, 0, 0, canvas.width, canvas.height);
+  capturedPhoto = canvas.toDataURL("image/jpeg", 0.85);
+  closeCamera();
+  showToast("照片已拍攝，按「建立分身」即可使用", "success");
+}
+
 export function initTwin() {
   const preview = $("twin-preview");
   if (get("twin")?.img) {
@@ -31,13 +64,14 @@ export function initTwin() {
 
   $("btn-create-twin")?.addEventListener("click", async () => {
     const file = $("twin-file")?.files?.[0];
-    if (!file) return showToast("請先選擇一張照片", "warning");
+    const source = capturedPhoto || (file ? await blobToDataUrl(file) : null);
+    if (!source) return showToast("請先選擇照片或用相機自拍", "warning");
     const mode = document.querySelector('input[name="twin-mode"]:checked')?.value || "head";
     const btn = $("btn-create-twin");
     btn.disabled = true;
     btn.textContent = "建立中…";
     try {
-      const src = await blobToDataUrl(file);
+      const src = source;
       let img = src;
 
       // Free on-device cutout first. Only fall back to a paid API when the
@@ -64,6 +98,7 @@ export function initTwin() {
       setTwin(profile);
       preview.src = img;
       preview.hidden = false;
+      capturedPhoto = null;
       showToast("數位分身已建立", "success");
     } catch (err) {
       showToast(`建立失敗：${err.message}`, "error");
@@ -78,4 +113,12 @@ export function initTwin() {
     preview.hidden = true;
     showToast("已清除分身");
   });
+
+  $("btn-twin-camera")?.addEventListener("click", openCamera);
+  $("btn-camera-capture")?.addEventListener("click", captureCamera);
+  $("btn-camera-close")?.addEventListener("click", closeCamera);
+  $("camera-modal")?.addEventListener("click", (e) => {
+    if (e.target === $("camera-modal")) closeCamera();
+  });
+  $("twin-file")?.addEventListener("change", () => { capturedPhoto = null; });
 }

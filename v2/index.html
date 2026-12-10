@@ -70,7 +70,11 @@
           <div class="panel-head"><h2>數位分身</h2></div>
           <p class="muted">用一張照片建立「穿衣服的你」。建立後所有試穿都會以你的臉與身形為主。</p>
           <label class="field-label">分身照片</label>
-          <input type="file" id="twin-file" accept="image/*" aria-label="分身照片">
+          <div class="btn-row">
+            <input type="file" id="twin-file" accept="image/*" aria-label="分身照片">
+            <button class="btn btn-mini" id="btn-twin-camera">📷 自拍照片</button>
+          </div>
+          <small class="muted">可選照片檔，或直接開相機自拍。</small>
           <div class="mode-row">
             <label><input type="radio" name="twin-mode" value="head" checked> 大頭照（換臉）</label>
             <label><input type="radio" name="twin-mode" value="full"> 全身照（直接替換）</label>
@@ -188,6 +192,18 @@
       <button data-nav="favorites">珍藏</button>
       <button data-nav="account">會員</button>
     </nav>
+  </div>
+
+  <div class="modal-backdrop" id="camera-modal" hidden>
+    <div class="modal">
+      <h2>📷 自拍照片</h2>
+      <p class="muted">請讓臉部完整入鏡，光線充足效果會更好。</p>
+      <video id="camera-video" autoplay playsinline muted></video>
+      <div class="btn-row">
+        <button class="btn btn-primary" id="btn-camera-capture">📸 拍下我的照片</button>
+        <button class="btn btn-ghost" id="btn-camera-close">取消</button>
+      </div>
+    </div>
   </div>
 
   <div id="toast-root" aria-live="polite"></div>
